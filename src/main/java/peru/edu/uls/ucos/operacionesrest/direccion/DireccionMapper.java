@@ -3,6 +3,7 @@ package peru.edu.uls.ucos.operacionesrest.direccion;
 import org.springframework.stereotype.Component;
 
 import peru.edu.uls.ucos.operacionesrest.cliente.Cliente;
+import peru.edu.uls.ucos.operacionesrest.cliente.RegistroClienteRequest;
 
 @Component
 public class DireccionMapper {
@@ -13,6 +14,15 @@ public class DireccionMapper {
             request.ciudad(),
             request.codigoPostal(),
             cliente
+        );
+    }
+
+    public Direccion aEntidad(RegistroClienteRequest request, Cliente cliente) {
+        return new Direccion(
+                request.calle(),
+                request.ciudad(),
+                request.codigoPostal(),
+                cliente
         );
     }
 

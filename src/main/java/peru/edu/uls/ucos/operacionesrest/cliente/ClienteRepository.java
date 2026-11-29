@@ -10,6 +10,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     boolean existsByDocumento(String documento);
     Optional<Cliente> findByDocumento(String documento);
+    boolean existsByEmailIgnoreCase(String email);
+    Optional<Cliente> findByEmailIgnoreCase(String email);
 
     // 1. Consulta Nativa con parámetro (JOIN entre clientes y ventas)
     // Busca los clientes que tienen al menos una venta cuyo monto total

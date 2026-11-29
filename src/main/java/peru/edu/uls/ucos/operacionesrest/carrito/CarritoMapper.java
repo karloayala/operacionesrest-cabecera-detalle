@@ -14,6 +14,10 @@ public class CarritoMapper {
         );
     }
 
+    public Carrito aEntidad(String estado, Cliente cliente) {
+        return new Carrito(estado, cliente);
+    }
+
     public CarritoResponse aRespuesta(Carrito carrito) {
         return new CarritoResponse(
             carrito.getId(),

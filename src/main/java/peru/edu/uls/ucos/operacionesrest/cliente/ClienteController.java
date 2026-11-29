@@ -1,11 +1,9 @@
 package peru.edu.uls.ucos.operacionesrest.cliente;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,12 +43,10 @@ public class ClienteController {
     public ResponseEntity<?> obtenerClientesQueCompraronProducto(@PathVariable Long idProducto) {
         return ResponseEntity.ok(service.obtenerClientesQueCompraronProducto(idProducto));
     }
-    // POST: Registrar un nuevo cliente
-    // curl -X POST http://localhost:8080/api/clientes -H "Content-Type: application/json" -d "{\"nombre\":\"Juan Perez\",\"documento\":\"12345678\"}"
-    @PostMapping
-    public ResponseEntity<ClienteResponse> registrar(@RequestBody ClienteRequest request) {
-        ClienteResponse response = service.registrarClienteNuevo(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
+    @PutMapping("/{id}/rol/empleado")
+    public ResponseEntity<ClienteRolResponse> convertirAEmpleado(@PathVariable Long id) {
+        return ResponseEntity.ok(service.convertirClienteAEmpleado(id));
     }
 
 }

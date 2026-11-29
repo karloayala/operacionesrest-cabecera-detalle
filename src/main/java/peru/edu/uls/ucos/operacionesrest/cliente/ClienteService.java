@@ -2,10 +2,20 @@ package peru.edu.uls.ucos.operacionesrest.cliente;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import peru.edu.uls.ucos.operacionesrest.carrito.Carrito;
+import peru.edu.uls.ucos.operacionesrest.carrito.CarritoMapper;
+import peru.edu.uls.ucos.operacionesrest.carrito.CarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.direccion.Direccion;
+import peru.edu.uls.ucos.operacionesrest.direccion.DireccionMapper;
+import peru.edu.uls.ucos.operacionesrest.direccion.DireccionRepository;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoDuplicadoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoNoEncontradoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.SinResultadosException;
@@ -16,10 +26,90 @@ public class ClienteService {
 
     private final ClienteRepository repository;
     private final ClienteMapper mapper;
+    private final DireccionRepository direccionRepository;
+    private final DireccionMapper direccionMapper;
+    private final CarritoRepository carritoRepository;
+    private final CarritoMapper carritoMapper;
+    private final PasswordEncoder passwordEncoder;
 
-    public ClienteService(ClienteRepository repository, ClienteMapper mapper) {
+    public ClienteService(
+            ClienteRepository repository,
+            ClienteMapper mapper,
+            DireccionRepository direccionRepository,
+            DireccionMapper direccionMapper,
+            CarritoRepository carritoRepository,
+            CarritoMapper carritoMapper,
+            PasswordEncoder passwordEncoder) {
         this.repository = repository;
         this.mapper = mapper;
+        this.direccionRepository = direccionRepository;
+        this.direccionMapper = direccionMapper;
+        this.carritoRepository = carritoRepository;
+        this.carritoMapper = carritoMapper;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional
+    public RegistroClienteResponse registrarCliente(RegistroClienteRequest request) {
+        validarRegistro(request);
+
+        String documento = request.documento().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
+        if (repository.existsByDocumento(documento)) {
+            throw new RecursoDuplicadoException(
+                    "Ya existe un cliente registrado con el documento: " + documento);
+        }
+        if (repository.existsByEmailIgnoreCase(email)) {
+            throw new RecursoDuplicadoException(
+                    "Ya existe un cliente registrado con el correo: " + email);
+        }
+
+        RegistroClienteRequest datosNormalizados = new RegistroClienteRequest(
+                request.nombre().trim(),
+                documento,
+                request.password(),
+                email,
+                request.calle().trim(),
+                request.ciudad().trim(),
+                request.codigoPostal().trim()
+        );
+
+        Cliente cliente = repository.save(mapper.aEntidad(
+                datosNormalizados,
+                passwordEncoder.encode(request.password())));
+
+        Direccion direccion = direccionRepository.save(
+                direccionMapper.aEntidad(datosNormalizados, cliente));
+        Carrito carrito = carritoRepository.save(
+                carritoMapper.aEntidad("ACTIVO", cliente));
+
+        return mapper.aRegistroRespuesta(cliente, direccion.getId(), carrito.getId());
+    }
+
+    private void validarRegistro(RegistroClienteRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del cliente son obligatorios.");
+        }
+        validarObligatorio(request.nombre(), "El nombre es obligatorio.");
+        validarObligatorio(request.documento(), "El documento es obligatorio.");
+        if (!request.documento().trim().matches("[0-9]+")) {
+            throw new IllegalArgumentException("El documento debe contener solo números.");
+        }
+        validarObligatorio(request.password(), "La contraseña es obligatoria.");
+        validarObligatorio(request.email(), "El correo es obligatorio.");
+        validarObligatorio(request.calle(), "La calle es obligatoria.");
+        validarObligatorio(request.ciudad(), "La ciudad es obligatoria.");
+        validarObligatorio(request.codigoPostal(), "El código postal es obligatorio.");
+        if (!request.email().trim().contains("@")) {
+            throw new IllegalArgumentException("El correo no tiene un formato válido.");
+        }
+    }
+
+    private void validarObligatorio(String valor, String mensaje) {
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalArgumentException(mensaje);
+        }
     }
 
     public ClienteResponse registrarClienteNuevo(ClienteRequest request) {
@@ -41,6 +131,15 @@ public class ClienteService {
         return repository.findByDocumento(documento)
                 .map(mapper::aRespuesta)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el documento: " + documento));
+    }
+
+    @Transactional
+    public ClienteRolResponse convertirClienteAEmpleado(Long id) {
+        Cliente cliente = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Cliente no encontrado con el ID: " + id));
+        cliente.setRol(RolUsuario.EMPLEADO);
+        return mapper.aRolRespuesta(repository.save(cliente));
     }
 
     public List<Map<String, Object>> obtenerClientesConVentasMayoresA(Double monto) {
