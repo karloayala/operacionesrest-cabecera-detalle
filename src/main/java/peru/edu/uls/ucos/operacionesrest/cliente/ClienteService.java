@@ -133,6 +133,47 @@ public class ClienteService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el documento: " + documento));
     }
 
+    public List<ClienteResponse> listarTodos() {
+        return repository.findAll().stream()
+                .map(mapper::aRespuesta)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public ClienteResponse actualizarCliente(Long id, ClienteRequest request) {
+        Cliente cliente = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el ID: " + id));
+
+        if (request == null || request.nombre() == null || request.nombre().isBlank()
+                || request.documento() == null || request.documento().isBlank()
+                || request.email() == null || request.email().isBlank()) {
+            throw new IllegalArgumentException("Nombre, documento y correo son obligatorios.");
+        }
+
+        String documento = request.documento().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
+        if (!cliente.getDocumento().equals(documento) && repository.existsByDocumento(documento)) {
+            throw new RecursoDuplicadoException("Ya existe otro cliente con el documento: " + documento);
+        }
+        if (!cliente.getEmail().equalsIgnoreCase(email) && repository.existsByEmailIgnoreCase(email)) {
+            throw new RecursoDuplicadoException("Ya existe otro cliente con el correo: " + email);
+        }
+
+        cliente.setNombre(request.nombre().trim());
+        cliente.setDocumento(documento);
+        cliente.setEmail(email);
+
+        return mapper.aRespuesta(repository.save(cliente));
+    }
+
+    @Transactional
+    public void eliminarCliente(Long id) {
+        Cliente cliente = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el ID: " + id));
+        repository.delete(cliente);
+    }
+
     @Transactional
     public ClienteRolResponse convertirClienteAEmpleado(Long id) {
         Cliente cliente = repository.findById(id)

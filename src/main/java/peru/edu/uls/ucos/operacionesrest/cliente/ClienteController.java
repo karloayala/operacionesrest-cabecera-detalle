@@ -1,9 +1,13 @@
 package peru.edu.uls.ucos.operacionesrest.cliente;
 
+import java.util.List;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -16,29 +20,40 @@ public class ClienteController {
     public ClienteController(ClienteService service) {
         this.service = service;
     }
-    // GET: Obtener cliente por su ID
-    // curl -X GET http://localhost:8080/api/clientes/1
+
+    @GetMapping
+    public ResponseEntity<List<ClienteResponse>> listarTodos() {
+        return ResponseEntity.ok(service.listarTodos());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ClienteResponse> consultarPorId(@PathVariable Long id) {
         return ResponseEntity.ok(service.consultarClientePorId(id));
     }
 
-    // GET: Obtener cliente por su número de documento
-    // curl -X GET http://localhost:8080/api/clientes/documento/12345678
     @GetMapping("/documento/{documento}")
     public ResponseEntity<ClienteResponse> consultarPorDocumento(@PathVariable String documento) {
         return ResponseEntity.ok(service.consultarClientePorDocumento(documento));
     }
 
-    // GET: Obtener clientes con ventas mayores a un monto dado
-    // curl -X GET http://localhost:8080/api/clientes/ventas-mayores/100.0
+    @PutMapping("/{id}")
+    public ResponseEntity<ClienteResponse> actualizar(
+            @PathVariable Long id,
+            @RequestBody ClienteRequest request) {
+        return ResponseEntity.ok(service.actualizarCliente(id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        service.eliminarCliente(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/ventas-mayores/{monto}")
     public ResponseEntity<?> obtenerClientesConVentasMayoresA(@PathVariable Double monto) {
         return ResponseEntity.ok(service.obtenerClientesConVentasMayoresA(monto));
     }
 
-    // GET: Obtener clientes que compraron un producto específico
-    // curl -X GET http://localhost:8080/api/clientes/compraron-producto/3
     @GetMapping("/compraron-producto/{idProducto}")
     public ResponseEntity<?> obtenerClientesQueCompraronProducto(@PathVariable Long idProducto) {
         return ResponseEntity.ok(service.obtenerClientesQueCompraronProducto(idProducto));
@@ -48,5 +63,4 @@ public class ClienteController {
     public ResponseEntity<ClienteRolResponse> convertirAEmpleado(@PathVariable Long id) {
         return ResponseEntity.ok(service.convertirClienteAEmpleado(id));
     }
-
 }
