@@ -6,5 +6,13 @@ package peru.edu.uls.ucos.operacionesrest.venta;
 // PAGADA  -> todas las cuotas están pagadas (una compra al contado nace directamente PAGADA).
 public enum EstadoVenta {
     EN_PAGO,
-    PAGADA
+    PAGADA,
+
+    // Estados históricos que aún pueden existir en la base.
+    PENDIENTE,
+    CONFIRMADA,
+    PGOCNTDO,
+    CANCELADA,
+    COMPLETADA,
+    PAGANDO
 }

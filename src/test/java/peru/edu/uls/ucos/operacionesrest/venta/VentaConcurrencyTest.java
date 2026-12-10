@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
 import peru.edu.uls.ucos.operacionesrest.DatosPrueba;
 import peru.edu.uls.ucos.operacionesrest.carrito.CarritoItemRequest;
@@ -35,6 +36,7 @@ import peru.edu.uls.ucos.operacionesrest.producto.ProductoRepository;
 // Pruebas de concurrencia: varios usuarios hacen la misma operación EXACTAMENTE al mismo tiempo.
 // Cada hilo representa a un usuario con su propia sesión. Los bloqueos de fila
 // (SELECT ... FOR UPDATE) garantizan que solo una de las operaciones en conflicto tenga éxito.
+@ActiveProfiles("test")
 @SpringBootTest
 class VentaConcurrencyTest {
 
