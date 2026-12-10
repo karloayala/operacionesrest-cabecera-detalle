@@ -32,9 +32,10 @@ public class Pedido {
     @Column
     private Double total;
 
+    // Estados: PENDIENTE -> COMPLETADO o CANCELADO (ver EstadoPedido)
     @Enumerated(EnumType.STRING)
-    @Column
-    private EstadoPedido estado; // PENDIENTE - PAGADO - ENVIADO - CANCELADO
+    @Column(nullable = false)
+    private EstadoPedido estado = EstadoPedido.PENDIENTE;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cliente_id", nullable = false)

@@ -25,6 +25,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 
 import peru.edu.uls.ucos.operacionesrest.carrito.CarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.carrito.EstadoCarrito;
 import peru.edu.uls.ucos.operacionesrest.direccion.DireccionRepository;
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:cliente-registro-test;DB_CLOSE_DELAY=-1",
@@ -80,7 +81,7 @@ class ClienteRegistroTest {
                 .anyMatch(direccion -> direccion.getCliente().getId().equals(cliente.getId())));
         assertTrue(carritoRepository.findAll().stream()
                 .anyMatch(carrito -> carrito.getCliente().getId().equals(cliente.getId())
-                        && "ACTIVO".equals(carrito.getEstado())));
+                        && carrito.getEstado() == EstadoCarrito.ACTIVO));
     }
 
     @Test

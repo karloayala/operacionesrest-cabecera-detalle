@@ -1,51 +1,45 @@
 package peru.edu.uls.ucos.operacionesrest.pedido;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static peru.edu.uls.ucos.operacionesrest.DatosPrueba.como;
 
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
-import peru.edu.uls.ucos.operacionesrest.carrito.Carrito;
-import peru.edu.uls.ucos.operacionesrest.carrito.CarritoRepository;
+import com.jayway.jsonpath.JsonPath;
+
+import peru.edu.uls.ucos.operacionesrest.DatosPrueba;
 import peru.edu.uls.ucos.operacionesrest.cliente.Cliente;
 import peru.edu.uls.ucos.operacionesrest.cliente.ClienteRepository;
-import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarrito;
-import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.cliente.RolUsuario;
 import peru.edu.uls.ucos.operacionesrest.producto.Producto;
 import peru.edu.uls.ucos.operacionesrest.producto.ProductoRepository;
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-                "spring.datasource.url=jdbc:h2:mem:proceso-pedido-test;DB_CLOSE_DELAY=-1",
-                "spring.datasource.driver-class-name=org.h2.Driver",
-                "spring.datasource.username=sa",
-                "spring.jpa.hibernate.ddl-auto=create-drop",
-                "spring.jpa.show-sql=false"
-        })
-@AutoConfigureTestRestTemplate
+// Prueba el flujo LINEAL del cliente por HTTP, como lo haría un usuario real (sin esperar a nadie):
+// 1. Generar pedido desde el carrito (reserva stock).
+// 2. Finalizar compra: elige plan y paga la 1.ª cuota -> nace la venta.
+// 3. Pagar las cuotas restantes -> la venta queda PAGADA.
+@SpringBootTest
 class ProcesoPedidoTest {
 
     @Autowired
-    private TestRestTemplate restTemplate;
-
-    @Autowired
-    private CarritoRepository carritoRepository;
-
-    @Autowired
-    private DetalleCarritoRepository detalleCarritoRepository;
+    private WebApplicationContext context;
 
     @Autowired
     private ClienteRepository clienteRepository;
@@ -53,125 +47,185 @@ class ProcesoPedidoTest {
     @Autowired
     private ProductoRepository productoRepository;
 
-    @Autowired
-    private PedidoRepository pedidoRepository;
+    private MockMvc mockMvc;
+    private Cliente cliente;
+    private Cliente otroCliente;
+    private Producto producto;
 
-    @Test
-    @DisplayName("Proceso_CU-001")
-    void procesoCU001() {
-        Cliente cliente = crearCliente();
-        Producto producto = productoRepository.saveAndFlush(
-                new Producto("Producto de prueba", "Marca", 25.0, 10));
-        Carrito carrito = carritoRepository.saveAndFlush(new Carrito("ACTIVO", cliente));
-        detalleCarritoRepository.saveAndFlush(new DetalleCarrito(carrito, producto, 2, 25.0));
-
-        ResponseEntity<PedidoResponse> response = restTemplate.postForEntity(
-                "/api/pedidos/crear-pedido/{carritoId}",
-                null,
-                PedidoResponse.class,
-                carrito.getId());
-
-        mostrarRespuesta("Proceso_CU-001", response);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().estado()).isEqualTo(EstadoPedido.PENDIENTE);
-        assertThat(response.getBody().clienteId()).isEqualTo(cliente.getId());
-        assertThat(response.getBody().detalles()).hasSize(1);
-        assertThat(response.getBody().detalles().getFirst().cantidad()).isEqualTo(2);
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        cliente = DatosPrueba.crearCliente(clienteRepository, RolUsuario.CLIENTE);
+        otroCliente = DatosPrueba.crearCliente(clienteRepository, RolUsuario.CLIENTE);
+        producto = DatosPrueba.crearProducto(productoRepository, 100.0, 5);
     }
 
     @Test
-    @DisplayName("No debe crear dos pedidos al confirmar simultáneamente el mismo carrito")
-    void noDebeCrearPedidosDuplicadosEnSolicitudesSimultaneas() throws Exception {
-        Cliente cliente = crearCliente();
-        Producto producto = productoRepository.saveAndFlush(
-                new Producto("Producto concurrente", "Marca", 25.0, 10));
-        Carrito carrito = carritoRepository.saveAndFlush(new Carrito("ACTIVO", cliente));
-        detalleCarritoRepository.saveAndFlush(new DetalleCarrito(carrito, producto, 1, 25.0));
+    @DisplayName("Flujo completo: carrito -> pedido -> finalizar compra en 3 cuotas -> pagar cuotas restantes")
+    void flujoCompleto() throws Exception {
+        // 1. El cliente arma su carrito: el precio sale del catálogo
+        agregarAlCarrito(cliente, producto.getId(), 3)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
+                .andExpect(jsonPath("$.total").value(300.0));
 
-        long pedidosAntes = pedidoRepository.count();
-        CountDownLatch inicio = new CountDownLatch(1);
+        // 2. Genera el pedido: se reserva el stock y el carrito queda vacío
+        Long pedidoId = generarPedido(cliente);
+        assertEquals(2, stockActual());
+        mockMvc.perform(get("/api/carritos/mio").with(como(cliente)))
+                .andExpect(jsonPath("$.detalles.length()").value(0));
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<ResponseEntity<String>> primeraSolicitud = executor.submit(() -> {
-                inicio.await();
-                return crearPedido(carrito.getId());
-            });
-            Future<ResponseEntity<String>> segundaSolicitud = executor.submit(() -> {
-                inicio.await();
-                return crearPedido(carrito.getId());
-            });
+        // 3. Antes de pagar, ve cómo quedarían las cuotas
+        mockMvc.perform(get("/api/planes-pago/simulacion")
+                        .param("pedidoId", pedidoId.toString()).param("cantCuotas", "3")
+                        .with(como(cliente)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipoPago").value("CUOTAS"))
+                .andExpect(jsonPath("$.montos[0]").value(100.0));
 
-            inicio.countDown();
+        // 4. Finaliza la compra en 3 cuotas: nace la venta con la 1.ª cuota pagada
+        MvcResult compra = finalizarCompra(cliente, pedidoId, 3, "YAPE")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.venta.estado").value("EN_PAGO"))
+                .andExpect(jsonPath("$.venta.pedidoId").value(pedidoId))
+                .andExpect(jsonPath("$.planPago.tipoPago").value("CUOTAS"))
+                .andExpect(jsonPath("$.planPago.cuotas.length()").value(3))
+                .andExpect(jsonPath("$.planPago.cuotas[0].estado").value("PAGADA"))
+                .andExpect(jsonPath("$.planPago.cuotas[1].estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.primerPago.metodo").value("YAPE"))
+                .andReturn();
+        Long cuota2 = leerId(compra, "$.planPago.cuotas[1].id");
+        Long cuota3 = leerId(compra, "$.planPago.cuotas[2].id");
 
-            List<Integer> estados = List.of(
-                    primeraSolicitud.get().getStatusCode().value(),
-                    segundaSolicitud.get().getStatusCode().value());
+        // El pedido quedó COMPLETADO y el stock no se volvió a descontar
+        mockMvc.perform(get("/api/pedidos/{id}", pedidoId).with(como(cliente)))
+                .andExpect(jsonPath("$.estado").value("COMPLETADO"));
+        assertEquals(2, stockActual());
 
-            assertThat(estados).containsExactlyInAnyOrder(
-                    HttpStatus.CREATED.value(),
-                    HttpStatus.CONFLICT.value());
-        }
+        // 5. Reglas de pago: en orden y por el monto exacto
+        pagar(cliente, cuota3, 100.0).andExpect(status().isConflict());
+        pagar(cliente, cuota2, 50.0).andExpect(status().isBadRequest());
 
-        assertThat(pedidoRepository.count()).isEqualTo(pedidosAntes + 1);
-        assertThat(carritoRepository.findById(carrito.getId()))
-                .get()
-                .extracting(Carrito::getEstado)
-                .isEqualTo("PROCESADO");
+        pagar(cliente, cuota2, 100.0).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estadoVenta").value("EN_PAGO"));
+        pagar(cliente, cuota2, 100.0).andExpect(status().isConflict()); // no se paga dos veces
+        pagar(cliente, cuota3, 100.0).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estadoVenta").value("PAGADA"));
     }
 
     @Test
-    @DisplayName("CU-001_Alter1")
-    void cu001Alter1() {
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                "/api/pedidos/crear-pedido/{carritoId}",
-                null,
-                String.class,
-                Long.MAX_VALUE);
+    @DisplayName("Al contado: la venta nace PAGADA al finalizar la compra")
+    void pagoAlContado() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 1).andExpect(status().isOk());
+        Long pedidoId = generarPedido(cliente);
 
-        mostrarRespuesta("CU-001_Alter1", response);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(response.getBody())
-                .contains("Carrito no encontrado con ID: " + Long.MAX_VALUE);
+        finalizarCompra(cliente, pedidoId, 1, "tarjeta")   // el método no distingue mayúsculas
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.planPago.tipoPago").value("CONTADO"))
+                .andExpect(jsonPath("$.planPago.cuotas.length()").value(1))
+                .andExpect(jsonPath("$.venta.estado").value("PAGADA"));
     }
 
     @Test
-    @DisplayName("CU-001_Alter2")
-    void cu001Alter2() {
-        Carrito carritoVacio = carritoRepository.saveAndFlush(new Carrito("ACTIVO", crearCliente()));
+    @DisplayName("Un pedido no se puede pagar dos veces ni cancelar después de pagado")
+    void pedidoCompletadoNoSeRepiteNiSeCancela() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 1).andExpect(status().isOk());
+        Long pedidoId = generarPedido(cliente);
+        finalizarCompra(cliente, pedidoId, 2, "EFECTIVO").andExpect(status().isCreated());
 
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                "/api/pedidos/crear-pedido/{carritoId}",
-                null,
-                String.class,
-                carritoVacio.getId());
-
-        mostrarRespuesta("CU-001_Alter2", response);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody())
-                .contains("El pedido debe contener al menos un producto.");
+        finalizarCompra(cliente, pedidoId, 2, "EFECTIVO").andExpect(status().isConflict());
+        mockMvc.perform(put("/api/pedidos/{id}/cancelar", pedidoId).with(csrf()).with(como(cliente)))
+                .andExpect(status().isConflict());
     }
 
-    private void mostrarRespuesta(String test, ResponseEntity<?> response) {
-        System.out.printf(
-                "%s -> HTTP %s, body: %s%n",
-                test,
-                response.getStatusCode(),
-                response.getBody());
+    @Test
+    @DisplayName("Cancelar un pedido PENDIENTE devuelve el stock y ya no se puede pagar")
+    void cancelarPedidoDevuelveStock() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 2).andExpect(status().isOk());
+        Long pedidoId = generarPedido(cliente);
+        assertEquals(3, stockActual());
+
+        mockMvc.perform(put("/api/pedidos/{id}/cancelar", pedidoId).with(csrf()).with(como(cliente)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CANCELADO"));
+        assertEquals(5, stockActual());
+
+        finalizarCompra(cliente, pedidoId, 1, "YAPE").andExpect(status().isConflict());
     }
 
-    private Cliente crearCliente() {
-        return clienteRepository.saveAndFlush(new Cliente(
-                "Cliente de prueba",
-                "DNI-" + java.util.UUID.randomUUID(),
-                "cliente@example.test"));
+    @Test
+    @DisplayName("Validaciones al finalizar la compra: cuotas de 1 a 12 y método de pago válido")
+    void validacionesFinalizarCompra() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 1).andExpect(status().isOk());
+        Long pedidoId = generarPedido(cliente);
+
+        finalizarCompra(cliente, pedidoId, 0, "YAPE").andExpect(status().isBadRequest());
+        finalizarCompra(cliente, pedidoId, 13, "YAPE").andExpect(status().isBadRequest());
+        finalizarCompra(cliente, pedidoId, 3, "BITCOIN").andExpect(status().isBadRequest());
     }
 
-    private ResponseEntity<String> crearPedido(Long carritoId) {
-        return restTemplate.postForEntity(
-                "/api/pedidos/crear-pedido/{carritoId}",
-                null,
-                String.class,
-                carritoId);
+    @Test
+    @DisplayName("No se puede generar un pedido con el carrito vacío")
+    void pedidoConCarritoVacio() throws Exception {
+        mockMvc.perform(post("/api/pedidos/mi-carrito").with(csrf()).with(como(cliente)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("No se puede agregar al carrito más unidades que el stock")
+    void carritoRechazaCantidadMayorAlStock() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 6).andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    @DisplayName("Seguridad: un cliente no paga ni ve pedidos de otros, y sin sesión no hay acceso")
+    void reglasDeSeguridad() throws Exception {
+        agregarAlCarrito(cliente, producto.getId(), 1).andExpect(status().isOk());
+        Long pedidoId = generarPedido(cliente);
+
+        finalizarCompra(otroCliente, pedidoId, 1, "YAPE").andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/pedidos/{id}", pedidoId).with(como(otroCliente)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/pedidos/{id}", pedidoId))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ===================== Ayudantes =====================
+
+    private ResultActions agregarAlCarrito(Cliente usuario, Long productoId, int cantidad) throws Exception {
+        return mockMvc.perform(post("/api/carritos/mio/items").with(csrf()).with(como(usuario))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"productoId\":" + productoId + ",\"cantidad\":" + cantidad + "}"));
+    }
+
+    private Long generarPedido(Cliente usuario) throws Exception {
+        MvcResult resultado = mockMvc.perform(post("/api/pedidos/mi-carrito").with(csrf()).with(como(usuario)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andReturn();
+        return leerId(resultado, "$.id");
+    }
+
+    private ResultActions finalizarCompra(Cliente usuario, Long pedidoId, int cantCuotas, String metodo)
+            throws Exception {
+        return mockMvc.perform(post("/api/ventas/finalizar-compra").with(csrf()).with(como(usuario))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pedidoId\":" + pedidoId + ",\"cantCuotas\":" + cantCuotas
+                        + ",\"metodo\":\"" + metodo + "\"}"));
+    }
+
+    private ResultActions pagar(Cliente usuario, Long cuotaId, double monto) throws Exception {
+        return mockMvc.perform(post("/api/pagos").with(csrf()).with(como(usuario))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"metodo\":\"YAPE\",\"monto\":" + monto + ",\"cuotaId\":" + cuotaId + "}"));
+    }
+
+    private int stockActual() {
+        return productoRepository.findById(producto.getId()).orElseThrow().getStock();
+    }
+
+    private static Long leerId(MvcResult resultado, String ruta) throws Exception {
+        Number id = JsonPath.read(resultado.getResponse().getContentAsString(), ruta);
+        return id.longValue();
     }
 }

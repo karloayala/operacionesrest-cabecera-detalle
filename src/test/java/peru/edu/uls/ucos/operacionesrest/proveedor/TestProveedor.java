@@ -17,6 +17,10 @@ class TestProveedor {
 
     @Autowired
     private WebApplicationContext context;
+
+    @Autowired
+    private ProveedorRepository proveedorRepository;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -26,8 +30,11 @@ class TestProveedor {
 
     @Test
     void testConsultarProveedorPorId() throws Exception {
-        mockMvc.perform(get("/api/proveedores/1"))
+        // Los tests usan una base H2 vacía: se crea el proveedor antes de consultarlo
+        Proveedor proveedor = proveedorRepository.save(new Proveedor("Tech Supply", "Contacto", "999888777"));
+
+        mockMvc.perform(get("/api/proveedores/{id}", proveedor.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").exists());
+                .andExpect(jsonPath("$.id").value(proveedor.getId()));
     }
 }

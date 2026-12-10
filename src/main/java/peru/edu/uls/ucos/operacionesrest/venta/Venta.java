@@ -24,9 +24,10 @@ public class Venta {
     @Column
     private Double total;
 
+    // Estados: EN_PAGO -> PAGADA (ver EstadoVenta)
     @Enumerated(EnumType.STRING)
-    @Column
-    private EstadoVenta estado;
+    @Column(nullable = false)
+    private EstadoVenta estado = EstadoVenta.EN_PAGO;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cliente_id", nullable = false)
@@ -66,7 +67,6 @@ public class Venta {
 
     public EstadoVenta getEstado() { return estado; }
     public void setEstado(EstadoVenta estado) { this.estado = estado; }
-    public boolean esPagadoAlContado() { return estado == EstadoVenta.PGOCNTDO; }
 
     public Cliente getCliente() { return cliente; }
     public void setCliente(Cliente cliente) { this.cliente = cliente; }

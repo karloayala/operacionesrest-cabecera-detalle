@@ -36,4 +36,6 @@ dependencies {
 
 tasks.named('test') {
   useJUnitPlatform()
+  // Los tests usan el perfil "test" (H2 en memoria), definido en src/test/resources/application-test.properties
+  systemProperty 'spring.profiles.active', 'test'
 }

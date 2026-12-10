@@ -1,88 +1,126 @@
+### =====================================================================
+### Pruebas manuales con la extensión REST Client de VS Code.
+### La extensión guarda la cookie de sesión automáticamente entre peticiones.
+### Orden sugerido: 1) CSRF  2) Login  3) el resto (copiando el token CSRF).
+### =====================================================================
+@base = http://localhost:8080
 
-### ================ C A R R I T O ========================
+### ================ A U T E N T I C A C I Ó N ========================
+### 1. Obtener token CSRF (repetir después de iniciar sesión)
+# @name csrf
+GET {{base}}/api/auth/csrf
 
-### Obtener carrito por ID
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/carritos/2
-
-### Registrar un nuevo carrito
-POST https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/carritos
+### 2. Registrarse como cliente (crea su dirección y su carrito ACTIVO)
+POST {{base}}/api/auth/signup
 Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
 {
-    "estado" : "ACTIVO",
-    "clienteId" : 2,
-    
+  "nombre": "Cliente Nuevo",
+  "documento": "70000099",
+  "password": "ClaveSegura123!",
+  "email": "nuevo@gmail.com",
+  "calle": "Av. Ejército 123",
+  "ciudad": "Arequipa",
+  "codigoPostal": "04001"
 }
 
-
-### ================ D E T A L L E  -  C A R R I T O ========================
-### Obtener dedtalles de carrito por ID
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/detalle-carrito/1
-
-### Obtener dedtalles de carrito por ID
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/detalle-carrito/carrito/2
-
-### Agregar detalle a Carrito
-POST https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/detalle-carrito
+### 3. Iniciar sesión
+POST {{base}}/api/auth/login
 Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
 {
-    "carritoId": 2,
-    "productoId": 4,
-    "cantidad": 2,
-    "precioUnitario": 200
+  "email": "nuevo@gmail.com",
+  "password": "ClaveSegura123!"
 }
 
-### ================ P E D I D O ========================
-### Obtener pedido por ID
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/pedidos/15
-
-### Obtener pedidoS de un cleitne por su ID
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/pedidos/cliente/2
-
-### CREAR PEDIDO por el carrito
-POST https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/pedidos/crear-pedido/2
-
-### ==========================================================
-### Consultar los detalles de un pedido (POST)
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/detalles/pedido/1
-
-### CONSULTAR PEDIDO
-GET https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/pedidos/6
-
-### CREAR PEDIDO
-POST https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/pedidos
+### 3b. O inicia sesión como Davis (datos de prueba): su pedido PENDIENTE es el ID 1
+POST {{base}}/api/auth/login
 Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
 {
-    "clienteId": 4,
-    "detalles": [
-        {
-        "productoId": 3,
-        "cantidad": 2,
-        "precioUnitario": 100.0
-        }
-    ]
+  "email": "davis@gmail.com",
+  "password": "Clave123!"
 }
 
-### AGREGAR DETALLE
-POST https://crispy-computing-machine-g459w7pr667phvxpw-8080.app.github.dev/api/detalles/agregar/6/
+### Usuario con sesión
+GET {{base}}/api/auth/me
+
+### ================ C A T Á L O G O S (consulta: todos | cambios: EMPLEADO) ===
+### Listar productos
+GET {{base}}/api/productos
+
+### Listar categorías
+GET {{base}}/api/categorias
+
+### Crear categoría (EMPLEADO)
+POST {{base}}/api/categorias
 Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
-{
-    "productoId": 4,
-    "cantidad": 12,
-    "precioUnitario": 650
-}
+{ "nombre": "Laptops", "descripcion": "Portátiles y ultrabooks" }
 
+### ================ P R O C E S O  1: C A R R I T O  ->  P E D I D O ========
+### Ver mi carrito
+GET {{base}}/api/carritos/mio
 
-### CONSULTAR CLIENTE
-GET https://animated-meme-69r674p5wprvfpgg-8080.app.github.dev/api/clientes/4
+### Agregar producto a mi carrito (el precio sale del catálogo)
+POST {{base}}/api/carritos/mio/items
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
-### CONSULTAR PRODUCTO
-GET https://animated-meme-69r674p5wprvfpgg-8080.app.github.dev/api/productos/4
+{ "productoId": 1, "cantidad": 2 }
 
+### Cambiar la cantidad de una línea del carrito
+PUT {{base}}/api/carritos/mio/items/1
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
 
-### CREAR UNA VENTA DE UN PEDIDO
-POST https://animated-meme-69r674p5wprvfpgg-8080.app.github.dev/api/ventas/confirmar-pedido/6
+{ "cantidad": 3 }
 
+### Quitar una línea del carrito
+DELETE {{base}}/api/carritos/mio/items/1
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+### Generar pedido desde mi carrito (reserva el stock)
+POST {{base}}/api/pedidos/mi-carrito
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+### Mis pedidos
+GET {{base}}/api/pedidos/mios
+
+### Cancelar un pedido PENDIENTE (devuelve el stock)
+PUT {{base}}/api/pedidos/1/cancelar
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+### ================ P R O C E S O  2: F I N A L I Z A R  C O M P R A ==========
+### Ver cómo quedarían las cuotas antes de pagar (no guarda nada)
+GET {{base}}/api/planes-pago/simulacion?pedidoId=1&cantCuotas=3
+
+### Finalizar compra: crea la venta, el plan (1 = contado, 2 a 12 = cuotas) y paga la 1.ª cuota
+### Métodos: EFECTIVO, TARJETA, TRANSFERENCIA, YAPE, PLIN
+POST {{base}}/api/ventas/finalizar-compra
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+{ "pedidoId": 1, "cantCuotas": 3, "metodo": "YAPE" }
+
+### ================ P R O C E S O  3: P A G A R  C U O T A S  R E S T A N T E S
+### Mis ventas
+GET {{base}}/api/ventas/mias
+
+### Ver plan de una venta
+GET {{base}}/api/planes-pago/venta/1
+
+### Pagar la siguiente cuota (en orden y por el monto exacto; la 1.ª ya se pagó al finalizar). Métodos: EFECTIVO, TARJETA, TRANSFERENCIA, YAPE, PLIN
+POST {{base}}/api/pagos
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrf.response.body.token}}
+
+{ "metodo": "YAPE", "monto": 100.00, "cuotaId": 1 }
+
+### ================ C E R R A R  S E S I Ó N ========================
+POST {{base}}/api/auth/logout
+X-CSRF-TOKEN: {{csrf.response.body.token}}

@@ -1,11 +1,15 @@
 package peru.edu.uls.ucos.operacionesrest.carrito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static peru.edu.uls.ucos.operacionesrest.DatosPrueba.como;
 
 import java.util.List;
 
@@ -18,8 +22,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.jayway.jsonpath.JsonPath;
+
+import peru.edu.uls.ucos.operacionesrest.DatosPrueba;
 import peru.edu.uls.ucos.operacionesrest.cliente.Cliente;
 import peru.edu.uls.ucos.operacionesrest.cliente.ClienteRepository;
+import peru.edu.uls.ucos.operacionesrest.cliente.RolUsuario;
 import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarrito;
 import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarritoRepository;
 import peru.edu.uls.ucos.operacionesrest.direccion.Direccion;
@@ -27,20 +35,12 @@ import peru.edu.uls.ucos.operacionesrest.direccion.DireccionRepository;
 import peru.edu.uls.ucos.operacionesrest.producto.Producto;
 import peru.edu.uls.ucos.operacionesrest.producto.ProductoRepository;
 
-@SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:operacionesrest-test;DB_CLOSE_DELAY=-1",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.hibernate.ddl-auto=create-drop",
-    "spring.jpa.show-sql=false"
-})
+// Pruebas del carrito ("mi carrito") y de las consultas protegidas por dueño.
+@SpringBootTest
 class TestCarrito {
 
     @Autowired
     private WebApplicationContext context;
-    
-    private MockMvc mockMvc;
 
     @Autowired
     private ClienteRepository clienteRepository;
@@ -57,99 +57,116 @@ class TestCarrito {
     @Autowired
     private ProductoRepository productoRepository;
 
+    private MockMvc mockMvc;
+    private Cliente cliente;
+    private Cliente otroCliente;
+    private Cliente empleado;
+
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-        
-        detalleCarritoRepository.deleteAll();
-        carritoRepository.deleteAll();
-        direccionRepository.deleteAll();
-        clienteRepository.deleteAll();
-        productoRepository.deleteAll();
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        cliente = DatosPrueba.crearCliente(clienteRepository, RolUsuario.CLIENTE);
+        otroCliente = DatosPrueba.crearCliente(clienteRepository, RolUsuario.CLIENTE);
+        empleado = DatosPrueba.crearCliente(clienteRepository, RolUsuario.EMPLEADO);
     }
 
     @Test
-    void consultaClientePorId() throws Exception {
-        Cliente cliente = crearCliente();
-
-        mockMvc.perform(get("/api/clientes/{id}", cliente.getId()))
+    void consultaClientePorId_soloDuenoOEmpleado() throws Exception {
+        mockMvc.perform(get("/api/clientes/{id}", cliente.getId()).with(como(cliente)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(cliente.getId()))
-                .andExpect(jsonPath("$.nombre").value("Ana Torres"));
+                .andExpect(jsonPath("$.id").value(cliente.getId()));
+        mockMvc.perform(get("/api/clientes/{id}", cliente.getId()).with(como(empleado)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/clientes/{id}", cliente.getId()).with(como(otroCliente)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void consultaDireccionPorId() throws Exception {
-        Cliente cliente = crearCliente();
+    void consultaDireccionPorId_soloDuenoOEmpleado() throws Exception {
         Direccion direccion = direccionRepository.save(
                 new Direccion("Av. Ejército 123", "Arequipa", "04001", cliente));
 
-        mockMvc.perform(get("/api/direcciones/{id}", direccion.getId()))
+        mockMvc.perform(get("/api/direcciones/{id}", direccion.getId()).with(como(cliente)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(direccion.getId()))
                 .andExpect(jsonPath("$.clienteId").value(cliente.getId()));
+        mockMvc.perform(get("/api/direcciones/{id}", direccion.getId()).with(como(otroCliente)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void consultaCarritoPorId() throws Exception {
-        Carrito carrito = carritoRepository.save(new Carrito("ACTIVO", crearCliente()));
+    void consultaCarritoYDetallePorId_soloDuenoOEmpleado() throws Exception {
+        Carrito carrito = carritoRepository.save(new Carrito(EstadoCarrito.ACTIVO, cliente));
+        Producto producto = DatosPrueba.crearProducto(productoRepository, 25.0, 10);
+        DetalleCarrito detalle = detalleCarritoRepository.save(new DetalleCarrito(carrito, producto, 2, 25.0));
 
-        mockMvc.perform(get("/api/carritos/{id}", carrito.getId()))
+        mockMvc.perform(get("/api/carritos/{id}", carrito.getId()).with(como(cliente)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(carrito.getId()))
                 .andExpect(jsonPath("$.estado").value("ACTIVO"));
-    }
-
-    @Test
-    void consultaDetalleCarritoPorId() throws Exception {
-        Carrito carrito = carritoRepository.save(new Carrito("ACTIVO", crearCliente()));
-        Producto producto = crearProducto("Teclado");
-        DetalleCarrito detalle = detalleCarritoRepository.save(
-                new DetalleCarrito(carrito, producto, 2, 25.0));
-
-        mockMvc.perform(get("/api/detalle-carrito/{id}", detalle.getId()))
+        mockMvc.perform(get("/api/detalle-carrito/{id}", detalle.getId()).with(como(cliente)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(detalle.getId()))
                 .andExpect(jsonPath("$.productoId").value(producto.getId()));
+
+        mockMvc.perform(get("/api/carritos/{id}", carrito.getId()).with(como(otroCliente)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/detalle-carrito/{id}", detalle.getId()).with(como(otroCliente)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void registraCarritoConDetallesEnUnaTransaccion() throws Exception {
-        Cliente cliente = crearCliente();
-        Producto teclado = crearProducto("Teclado");
-        Producto raton = crearProducto("Ratón");
+    void miCarrito_agregarActualizarYQuitar() throws Exception {
+        Producto teclado = DatosPrueba.crearProducto(productoRepository, 25.0, 10);
+
+        // Agregar dos veces el mismo producto suma la cantidad en la misma línea
+        agregar(teclado.getId(), 1);
+        String respuesta = agregar(teclado.getId(), 2);
+        Number detalleId = JsonPath.read(respuesta, "$.detalles[0].id");
+        assertEquals(1, ((List<?>) JsonPath.read(respuesta, "$.detalles")).size());
+
+        mockMvc.perform(put("/api/carritos/mio/items/{id}", detalleId).with(csrf()).with(como(cliente))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cantidad\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(100.0));
+
+        mockMvc.perform(delete("/api/carritos/mio/items/{id}", detalleId).with(csrf()).with(como(cliente)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detalles.length()").value(0))
+                .andExpect(jsonPath("$.total").value(0.0));
+    }
+
+    @Test
+    void empleadoRegistraCarritoConPrecioDelCatalogo() throws Exception {
+        Producto teclado = DatosPrueba.crearProducto(productoRepository, 25.0, 10);
+        Producto raton = DatosPrueba.crearProducto(productoRepository, 40.0, 10);
         String contenido = """
                 {
-                  "estado": "ACTIVO",
                   "clienteId": %d,
                   "detalles": [
-                    {"productoId": %d, "cantidad": 2, "precioUnitario": 25.0},
-                    {"productoId": %d, "cantidad": 1, "precioUnitario": 40.0}
+                    {"productoId": %d, "cantidad": 2},
+                    {"productoId": %d, "cantidad": 1}
                   ]
                 }
                 """.formatted(cliente.getId(), teclado.getId(), raton.getId());
 
-        mockMvc.perform(post("/api/carritos")
+        mockMvc.perform(post("/api/carritos").with(csrf()).with(como(empleado))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(contenido))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").exists());
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
+                .andExpect(jsonPath("$.total").value(90.0));
 
-        long carritoId = carritoRepository.findAll().getFirst().getId();
-        assertTrue(carritoRepository.existsById(carritoId));
-
-        List<DetalleCarrito> detallesGuardados = detalleCarritoRepository.findByCarritoId(carritoId);
-        assertEquals(2, detallesGuardados.size());
-        assertEquals(
-                List.of(teclado.getId(), raton.getId()),
-                detallesGuardados.stream().map(detalle -> detalle.getProducto().getId()).toList());
+        // Un cliente no puede usar este endpoint
+        mockMvc.perform(post("/api/carritos").with(csrf()).with(como(cliente))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(contenido))
+                .andExpect(status().isForbidden());
     }
 
-    private Cliente crearCliente() {
-        return clienteRepository.save(new Cliente("Ana Torres", "DNI-123", "ana@example.test"));
-    }
-
-    private Producto crearProducto(String nombre) {
-        return productoRepository.save(new Producto(nombre, "Marca", 50.0, 10));
+    private String agregar(Long productoId, int cantidad) throws Exception {
+        return mockMvc.perform(post("/api/carritos/mio/items").with(csrf()).with(como(cliente))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"productoId\":" + productoId + ",\"cantidad\":" + cantidad + "}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
     }
 }

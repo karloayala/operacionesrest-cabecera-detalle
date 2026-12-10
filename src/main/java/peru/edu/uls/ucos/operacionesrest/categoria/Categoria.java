@@ -18,8 +18,10 @@ public class Categoria {
     private String nombre;
     private String descripcion;
 
+    // Sin cascade: eliminar una categoría nunca debe borrar sus productos.
+    // CategoriaService impide eliminarla mientras tenga productos asociados.
     @JsonIgnore
-    @OneToMany(mappedBy = "categoria", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "categoria", fetch = FetchType.LAZY)
     private List<Producto> productos = new ArrayList<>();
 
     public Categoria() {}

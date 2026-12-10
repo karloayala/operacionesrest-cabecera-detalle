@@ -17,8 +17,14 @@ public class CorsConfig {
         return new WebMvcConfigurer() {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
+                // app.frontend-origin acepta varias URLs separadas por coma (local y Codespaces).
+                String[] origenes = java.util.Arrays.stream(frontendOrigin.split(","))
+                        .map(String::trim)
+                        .filter(origen -> !origen.isEmpty())
+                        .toArray(String[]::new);
+
                 registry.addMapping("/**")
-                        .allowedOrigins(frontendOrigin)
+                        .allowedOrigins(origenes)
                         .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                         .allowedHeaders("*").allowCredentials(true);
             }

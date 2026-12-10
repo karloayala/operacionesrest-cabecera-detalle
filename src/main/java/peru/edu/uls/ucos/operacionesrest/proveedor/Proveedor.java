@@ -19,8 +19,9 @@ public class Proveedor {
     private String contacto;
     private String telefono;
 
+    // Sin cascade: el historial de compras no debe borrarse junto con el proveedor.
     @JsonIgnore
-    @OneToMany(mappedBy = "proveedor", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "proveedor", fetch = FetchType.LAZY)
     private List<Compra> compras = new ArrayList<>();
 
     public Proveedor() {}

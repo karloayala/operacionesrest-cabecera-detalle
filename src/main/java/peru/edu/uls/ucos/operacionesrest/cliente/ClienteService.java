@@ -10,15 +10,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import peru.edu.uls.ucos.operacionesrest.auth.UsuarioActual;
 import peru.edu.uls.ucos.operacionesrest.carrito.Carrito;
-import peru.edu.uls.ucos.operacionesrest.carrito.CarritoMapper;
-import peru.edu.uls.ucos.operacionesrest.carrito.CarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.carrito.CarritoService;
 import peru.edu.uls.ucos.operacionesrest.direccion.Direccion;
 import peru.edu.uls.ucos.operacionesrest.direccion.DireccionMapper;
 import peru.edu.uls.ucos.operacionesrest.direccion.DireccionRepository;
+import peru.edu.uls.ucos.operacionesrest.excepciones.OperacionNoPermitidaException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoDuplicadoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoNoEncontradoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.SinResultadosException;
+import peru.edu.uls.ucos.operacionesrest.pedido.PedidoRepository;
+import peru.edu.uls.ucos.operacionesrest.venta.VentaRepository;
 
 
 @Service
@@ -28,25 +31,31 @@ public class ClienteService {
     private final ClienteMapper mapper;
     private final DireccionRepository direccionRepository;
     private final DireccionMapper direccionMapper;
-    private final CarritoRepository carritoRepository;
-    private final CarritoMapper carritoMapper;
+    private final CarritoService carritoService;
+    private final PedidoRepository pedidoRepository;
+    private final VentaRepository ventaRepository;
     private final PasswordEncoder passwordEncoder;
+    private final UsuarioActual usuarioActual;
 
     public ClienteService(
             ClienteRepository repository,
             ClienteMapper mapper,
             DireccionRepository direccionRepository,
             DireccionMapper direccionMapper,
-            CarritoRepository carritoRepository,
-            CarritoMapper carritoMapper,
-            PasswordEncoder passwordEncoder) {
+            CarritoService carritoService,
+            PedidoRepository pedidoRepository,
+            VentaRepository ventaRepository,
+            PasswordEncoder passwordEncoder,
+            UsuarioActual usuarioActual) {
         this.repository = repository;
         this.mapper = mapper;
         this.direccionRepository = direccionRepository;
         this.direccionMapper = direccionMapper;
-        this.carritoRepository = carritoRepository;
-        this.carritoMapper = carritoMapper;
+        this.carritoService = carritoService;
+        this.pedidoRepository = pedidoRepository;
+        this.ventaRepository = ventaRepository;
         this.passwordEncoder = passwordEncoder;
+        this.usuarioActual = usuarioActual;
     }
 
     @Transactional
@@ -81,8 +90,8 @@ public class ClienteService {
 
         Direccion direccion = direccionRepository.save(
                 direccionMapper.aEntidad(datosNormalizados, cliente));
-        Carrito carrito = carritoRepository.save(
-                carritoMapper.aEntidad("ACTIVO", cliente));
+        // Todo cliente nuevo empieza con un carrito ACTIVO vacío.
+        Carrito carrito = carritoService.crearCarritoActivo(cliente);
 
         return mapper.aRegistroRespuesta(cliente, direccion.getId(), carrito.getId());
     }
@@ -121,10 +130,13 @@ public class ClienteService {
         return mapper.aRespuesta(clienteGuardado);
     }
 
+    // Un cliente solo puede ver sus propios datos; un EMPLEADO puede ver a cualquiera.
+    @Transactional(readOnly = true)
     public ClienteResponse consultarClientePorId(Long id) {
-        return repository.findById(id)
-                .map(mapper::aRespuesta)
+        Cliente cliente = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el ID: " + id));
+        usuarioActual.validarDuenoOEmpleado(cliente);
+        return mapper.aRespuesta(cliente);
     }
 
     public ClienteResponse consultarClientePorDocumento(String documento) {
@@ -143,6 +155,7 @@ public class ClienteService {
     public ClienteResponse actualizarCliente(Long id, ClienteRequest request) {
         Cliente cliente = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el ID: " + id));
+        usuarioActual.validarDuenoOEmpleado(cliente);
 
         if (request == null || request.nombre() == null || request.nombre().isBlank()
                 || request.documento() == null || request.documento().isBlank()
@@ -156,7 +169,7 @@ public class ClienteService {
         if (!cliente.getDocumento().equals(documento) && repository.existsByDocumento(documento)) {
             throw new RecursoDuplicadoException("Ya existe otro cliente con el documento: " + documento);
         }
-        if (!cliente.getEmail().equalsIgnoreCase(email) && repository.existsByEmailIgnoreCase(email)) {
+        if (!email.equalsIgnoreCase(cliente.getEmail()) && repository.existsByEmailIgnoreCase(email)) {
             throw new RecursoDuplicadoException("Ya existe otro cliente con el correo: " + email);
         }
 
@@ -167,10 +180,16 @@ public class ClienteService {
         return mapper.aRespuesta(repository.save(cliente));
     }
 
+    // Solo se eliminan clientes sin historial. Sus direcciones y carritos se borran en cascada.
     @Transactional
     public void eliminarCliente(Long id) {
         Cliente cliente = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente no encontrado con el ID: " + id));
+
+        if (pedidoRepository.existsByClienteId(id) || ventaRepository.existsByClienteId(id)) {
+            throw new OperacionNoPermitidaException(
+                    "No se puede eliminar el cliente porque tiene pedidos o ventas registrados.");
+        }
         repository.delete(cliente);
     }
 

@@ -1,29 +1,19 @@
 package peru.edu.uls.ucos.operacionesrest.detallecarrito;
 
 import org.springframework.stereotype.Component;
-
 import peru.edu.uls.ucos.operacionesrest.carrito.Carrito;
-import peru.edu.uls.ucos.operacionesrest.carrito.CarritoItemRequest;
 import peru.edu.uls.ucos.operacionesrest.producto.Producto;
 
 @Component
 public class DetalleCarritoMapper {
 
-    public DetalleCarrito aEntidad(Carrito carrito, Producto producto, DetalleCarritoRequest request) {
+    // El precio unitario siempre sale del catálogo, nunca del frontend.
+    public DetalleCarrito aEntidad(Carrito carrito, Producto producto, Integer cantidad) {
         return new DetalleCarrito(
             carrito,
             producto,
-            request.cantidad(),
-            request.precioUnitario()
-        );
-    }
-
-    public DetalleCarrito aEntidad(Carrito carrito, Producto producto, CarritoItemRequest request) {
-        return new DetalleCarrito(
-            carrito,
-            producto,
-            request.cantidad(),
-            request.precioUnitario()
+            cantidad,
+            producto.getPrecio()
         );
     }
 

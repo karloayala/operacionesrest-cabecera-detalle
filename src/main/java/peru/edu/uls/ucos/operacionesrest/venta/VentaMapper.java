@@ -16,9 +16,6 @@ public class VentaMapper {
         this.detalleMapper = detalleMapper;
     }
 
-    // public Venta aEntidad(VentaRequest request, Cliente cliente) {
-    //     return null;
-    // }
 
     public VentaResponse aRespuesta(Venta venta) {
         Cliente cliente = venta.getCliente();

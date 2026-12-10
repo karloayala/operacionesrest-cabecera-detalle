@@ -24,9 +24,19 @@ public class PlanPago {
     private Venta venta;
 
     @OneToMany(mappedBy = "planPago", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("numeroCuota ASC")
     private List<Cuota> cuotas = new ArrayList<>();
 
     public PlanPago() {}
+
+    // Un plan de 1 sola cuota representa un pago al contado.
+    public boolean esAlContado() {
+        return cantCuotas == 1;
+    }
+
+    public boolean todasLasCuotasPagadas() {
+        return !cuotas.isEmpty() && cuotas.stream().allMatch(Cuota::estaPagada);
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

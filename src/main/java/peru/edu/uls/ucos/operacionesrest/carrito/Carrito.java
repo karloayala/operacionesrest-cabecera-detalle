@@ -8,7 +8,10 @@ import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarrito;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
+// Entidad que representa el carrito de compras de un cliente.
+// Cada cliente tiene como máximo un carrito ACTIVO; al generar el pedido pasa a PROCESADO.
 @Entity
 @Table(name = "carritos")
 public class Carrito {
@@ -27,7 +30,9 @@ public class Carrito {
         }
     }
 
-    private String estado;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private EstadoCarrito estado = EstadoCarrito.ACTIVO;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id")
@@ -39,7 +44,7 @@ public class Carrito {
 
     public Carrito() {}
 
-    public Carrito(String estado, Cliente cliente) {
+    public Carrito(EstadoCarrito estado, Cliente cliente) {
         fechaCreacion = LocalDateTime.now();
         this.estado = estado;
         this.cliente = cliente;
@@ -50,9 +55,27 @@ public class Carrito {
         detalle.setCarrito(this);
     }
 
+    // Quita la línea del carrito; orphanRemoval se encarga de borrarla de la base de datos.
     public void eliminarDetalle(DetalleCarrito detalle) {
         detalles.remove(detalle);
-        detalle.setCarrito(null);
+    }
+
+    // Busca si el producto ya está en el carrito para sumar la cantidad en vez de duplicar la línea.
+    public Optional<DetalleCarrito> buscarDetallePorProducto(Long productoId) {
+        return detalles.stream()
+                .filter(detalle -> detalle.getProducto().getId().equals(productoId))
+                .findFirst();
+    }
+
+    public boolean estaActivo() {
+        return estado == EstadoCarrito.ACTIVO;
+    }
+
+    // Suma de cantidad * precio unitario de todas las líneas.
+    public double calcularTotal() {
+        return detalles.stream()
+                .mapToDouble(detalle -> detalle.getCantidad() * detalle.getPrecioUnitario())
+                .sum();
     }
 
     public Long getId() { return id; }
@@ -61,8 +84,8 @@ public class Carrito {
     public LocalDateTime getFechaCreacion() { return fechaCreacion; }
     public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }
 
-    public String getEstado() { return estado; }
-    public void setEstado(String estado) { this.estado = estado; }
+    public EstadoCarrito getEstado() { return estado; }
+    public void setEstado(EstadoCarrito estado) { this.estado = estado; }
 
     public Cliente getCliente() { return cliente; }
     public void setCliente(Cliente cliente) { this.cliente = cliente; }

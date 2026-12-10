@@ -47,8 +47,26 @@ public class ProductoService {
         this.ventaDetalleRepository = ventaDetalleRepository;
     }
 
+    // Bloquea la fila del producto y deja en la entidad su stock REAL.
+    // Si el producto ya estaba cargado en esta transacción (por ejemplo, al leer el carrito),
+    // Hibernate tiene una copia en memoria con un stock que puede estar desactualizado.
+    // Por eso el stock se lee directamente de la base con SELECT ... FOR UPDATE: la fila queda
+    // bloqueada hasta el commit y el valor siempre es el último confirmado.
+    // Sin esto, dos clientes podrían comprar la última unidad al mismo tiempo.
+    private Producto bloquearProducto(Long productoId) {
+        Producto producto = repository.findById(productoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Producto no encontrado con ID: " + productoId));
+        Integer stockReal = repository.leerStockConBloqueo(productoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Producto no encontrado con ID: " + productoId));
+        producto.setStock(stockReal);
+        return producto;
+    }
+
     @Transactional
     public ProductoResponse registrarProductoNuevo(ProductoRequest request) {
+        validarDatos(request);
         if (repository.existsByNombreIgnoreCase(request.nombre())) {
             throw new RecursoDuplicadoException("Ya existe un producto registrado con el nombre: " + request.nombre());
         }
@@ -78,6 +96,7 @@ public class ProductoService {
 
     @Transactional
     public ProductoResponse actualizarProducto(Long id, ProductoRequest request) {
+        validarDatos(request);
         Producto producto = repository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException(
                         "Producto no encontrado con el ID: " + id));
@@ -109,14 +128,17 @@ public class ProductoService {
                 || detalleCompraRepository.existsByProductoId(id)
                 || detallePedidoRepository.existsByProductoId(id)
                 || ventaDetalleRepository.existsByProductoId(id)) {
-            throw new ProductoEnUsoException("Imposible borrar sin conflictos");
+            throw new ProductoEnUsoException(
+                    "No se puede eliminar el producto porque ya figura en carritos, pedidos, ventas o compras.");
         }
 
         repository.delete(producto);
     }
 
+    // Descuenta stock con bloqueo de fila. Se usa al reservar productos de un pedido.
+    // Debe llamarse dentro de una transacción para que el bloqueo dure hasta el commit.
     @Transactional
-    public void reducirStock(Long productoId, Integer cantidad) {
+    public Producto reducirStock(Long productoId, Integer cantidad) {
         if (productoId == null || productoId <= 0) {
             throw new IllegalArgumentException("El ID del producto debe ser mayor que cero.");
         }
@@ -124,16 +146,16 @@ public class ProductoService {
             throw new IllegalArgumentException("La cantidad a descontar debe ser mayor que cero.");
         }
 
-        Producto producto = repository.findById(productoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "Producto no encontrado con ID: " + productoId));
-        if (producto.getStock() == null || producto.getStock() < cantidad) {
+        Producto producto = bloquearProducto(productoId);
+        int stockActual = producto.getStock() == null ? 0 : producto.getStock();
+        if (stockActual < cantidad) {
             throw new StockInsuficienteException(
-                    "Stock insuficiente para el producto con ID: " + productoId);
+                    "Stock insuficiente para " + producto.getNombre()
+                            + ". Disponible: " + stockActual + ", solicitado: " + cantidad + ".");
         }
 
-        producto.setStock(producto.getStock() - cantidad);
-        repository.save(producto);
+        producto.setStock(stockActual - cantidad);
+        return repository.save(producto);
     }
     
     @Transactional(readOnly = true)
@@ -175,9 +197,7 @@ public class ProductoService {
 
     @Transactional
     public Producto actualizarStock(Long productoId, Integer nuevoStock) {
-        Producto producto = repository.findById(productoId)
-                .orElseThrow(() ->
-                        new RuntimeException("Producto no encontrado"));
+        Producto producto = bloquearProducto(productoId);
 
         if (nuevoStock == null || nuevoStock < 0) {
             throw new IllegalArgumentException("El stock no puede ser negativo ni nulo");
@@ -187,17 +207,33 @@ public class ProductoService {
         return repository.save(producto);
     }
 
+    // Suma stock con bloqueo de fila. Se usa al registrar compras y al cancelar pedidos.
     @Transactional
     public void aumentarStock(Long productoId, Integer cantidad) {
         if (cantidad == null || cantidad <= 0) {
             throw new IllegalArgumentException("La cantidad a ingresar debe ser mayor que cero.");
         }
-        Producto producto = repository.findById(productoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "Producto no encontrado con ID: " + productoId));
-        
+        Producto producto = bloquearProducto(productoId);
+
         int stockActual = (producto.getStock() != null) ? producto.getStock() : 0;
         producto.setStock(stockActual + cantidad);
         repository.save(producto);
+    }
+
+    // ===================== Validaciones privadas =====================
+
+    private void validarDatos(ProductoRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del producto son obligatorios.");
+        }
+        if (request.nombre() == null || request.nombre().isBlank()) {
+            throw new IllegalArgumentException("El nombre del producto es obligatorio.");
+        }
+        if (request.precio() == null || !Double.isFinite(request.precio()) || request.precio() <= 0) {
+            throw new IllegalArgumentException("El precio debe ser mayor que cero.");
+        }
+        if (request.stock() == null || request.stock() < 0) {
+            throw new IllegalArgumentException("El stock no puede ser negativo.");
+        }
     }
 }

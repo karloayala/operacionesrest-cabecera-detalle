@@ -134,7 +134,8 @@ class ProductoServiceTest {
                 ProductoEnUsoException.class,
                 () -> service.eliminarProducto(1L));
 
-        assertEquals("Imposible borrar sin conflictos", exception.getMessage());
+        assertEquals("No se puede eliminar el producto porque ya figura en carritos, pedidos, ventas o compras.",
+                exception.getMessage());
         verify(productoRepository, never()).delete(producto);
     }
 }

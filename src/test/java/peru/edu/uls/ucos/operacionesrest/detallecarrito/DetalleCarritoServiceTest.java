@@ -6,18 +6,24 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import peru.edu.uls.ucos.operacionesrest.auth.UsuarioActual;
 import peru.edu.uls.ucos.operacionesrest.carrito.Carrito;
 import peru.edu.uls.ucos.operacionesrest.carrito.CarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.carrito.EstadoCarrito;
+import peru.edu.uls.ucos.operacionesrest.cliente.Cliente;
 import peru.edu.uls.ucos.operacionesrest.excepciones.CarritoNoEncontradoException;
+import peru.edu.uls.ucos.operacionesrest.excepciones.OperacionNoPermitidaException;
+import peru.edu.uls.ucos.operacionesrest.excepciones.StockInsuficienteException;
 import peru.edu.uls.ucos.operacionesrest.producto.Producto;
 import peru.edu.uls.ucos.operacionesrest.producto.ProductoRepository;
 
+// Pruebas unitarias de las reglas del carrito (sin base de datos).
 @ExtendWith(MockitoExtension.class)
 class DetalleCarritoServiceTest {
 
@@ -25,41 +31,76 @@ class DetalleCarritoServiceTest {
     private DetalleCarritoRepository detalleRepository;
 
     @Mock
-    private DetalleCarritoMapper detalleMapper;
-
-    @Mock
     private CarritoRepository carritoRepository;
 
     @Mock
     private ProductoRepository productoRepository;
 
-    @InjectMocks
-    private DetalleCarritoService detalleCarritoService;
+    @Mock
+    private UsuarioActual usuarioActual;
 
-    @Test
-    void agregarDetalle_lanzaExcepcionCuandoCarritoNoExiste() {
-        DetalleCarritoRequest request = new DetalleCarritoRequest(99L, 10L, 2, 25.0);
-        when(carritoRepository.findById(99L)).thenReturn(Optional.empty());
+    private DetalleCarritoService service;
+    private Carrito carrito;
+    private Producto teclado;
 
-        assertThrows(CarritoNoEncontradoException.class, () -> detalleCarritoService.agregarDetalle(request));
+    @BeforeEach
+    void setUp() {
+        service = new DetalleCarritoService(
+                detalleRepository, new DetalleCarritoMapper(), carritoRepository, productoRepository, usuarioActual);
+
+        carrito = new Carrito(EstadoCarrito.ACTIVO, new Cliente("Ana", "100", "ana@example.test"));
+        carrito.setId(5L);
+
+        teclado = new Producto("Teclado", "Marca", 25.0, 3);
+        teclado.setId(10L);
     }
 
     @Test
-    void agregarDetalle_devuelveRespuestaCuandoDatosSonValidos() {
-        DetalleCarritoRequest request = new DetalleCarritoRequest(5L, 10L, 2, 25.0);
-        Carrito carrito = org.mockito.Mockito.mock(Carrito.class);
-        Producto producto = org.mockito.Mockito.mock(Producto.class);
-        DetalleCarrito detalle = new DetalleCarrito(carrito, producto, 2, 25.0);
-        DetalleCarritoResponse esperado = new DetalleCarritoResponse(1L, 5L, 10L, "Teclado", 2, 25.0, 50.0);
+    void agregarDetalle_lanzaExcepcionCuandoCarritoNoExiste() {
+        when(carritoRepository.buscarPorIdConBloqueo(99L)).thenReturn(Optional.empty());
 
-        when(carritoRepository.findById(5L)).thenReturn(Optional.of(carrito));
-        when(productoRepository.findById(10L)).thenReturn(Optional.of(producto));
-        when(detalleMapper.aEntidad(carrito, producto, request)).thenReturn(detalle);
-        when(detalleRepository.save(detalle)).thenReturn(detalle);
-        when(detalleMapper.aRespuesta(detalle)).thenReturn(esperado);
+        assertThrows(CarritoNoEncontradoException.class,
+                () -> service.agregarDetalle(new DetalleCarritoRequest(99L, 10L, 2)));
+    }
 
-        DetalleCarritoResponse actual = detalleCarritoService.agregarDetalle(request);
+    @Test
+    void agregarProducto_usaElPrecioDelCatalogo() {
+        when(productoRepository.findById(10L)).thenReturn(Optional.of(teclado));
 
-        assertEquals(esperado, actual);
+        DetalleCarrito detalle = service.agregarProducto(carrito, 10L, 2);
+
+        assertEquals(25.0, detalle.getPrecioUnitario());
+        assertEquals(2, detalle.getCantidad());
+        assertEquals(50.0, carrito.calcularTotal());
+    }
+
+    @Test
+    void agregarProducto_sumaCantidadSiElProductoYaEstaEnElCarrito() {
+        when(productoRepository.findById(10L)).thenReturn(Optional.of(teclado));
+
+        service.agregarProducto(carrito, 10L, 1);
+        service.agregarProducto(carrito, 10L, 2);
+
+        assertEquals(1, carrito.getDetalles().size());
+        assertEquals(3, carrito.getDetalles().get(0).getCantidad());
+    }
+
+    @Test
+    void agregarProducto_rechazaCantidadMayorAlStock() {
+        when(productoRepository.findById(10L)).thenReturn(Optional.of(teclado));
+
+        assertThrows(StockInsuficienteException.class, () -> service.agregarProducto(carrito, 10L, 4));
+    }
+
+    @Test
+    void agregarProducto_rechazaCantidadCeroONegativa() {
+        assertThrows(IllegalArgumentException.class, () -> service.agregarProducto(carrito, 10L, 0));
+    }
+
+    @Test
+    void agregarProducto_rechazaCarritoProcesado() {
+        carrito.setEstado(EstadoCarrito.PROCESADO);
+
+        assertThrows(OperacionNoPermitidaException.class, () -> service.agregarProducto(carrito, 10L, 1));
     }
 }

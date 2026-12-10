@@ -36,12 +36,14 @@ public class Cliente {
     @Column(name = "rol", nullable = false)
     private RolUsuario rol = RolUsuario.CLIENTE;
 
+    // Sin cascade: el historial de pedidos y ventas nunca se borra junto con el cliente.
+    // ClienteService impide eliminar clientes que ya tienen pedidos o ventas.
     @JsonIgnore
-    @OneToMany(mappedBy = "cliente", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "cliente", fetch = FetchType.LAZY)
     private List<Pedido> pedidos = new ArrayList<>();
 
     @JsonIgnore
-    @OneToMany(mappedBy = "cliente", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "cliente", fetch = FetchType.LAZY)
     private List<Venta> ventas = new ArrayList<>();
     
 

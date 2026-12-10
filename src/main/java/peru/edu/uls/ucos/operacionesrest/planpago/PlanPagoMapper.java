@@ -1,7 +1,6 @@
 package peru.edu.uls.ucos.operacionesrest.planpago;
 
 import org.springframework.stereotype.Component;
-import peru.edu.uls.ucos.operacionesrest.cuota.Cuota;
 import peru.edu.uls.ucos.operacionesrest.cuota.CuotaMapper;
 import peru.edu.uls.ucos.operacionesrest.venta.Venta;
 
@@ -14,28 +13,22 @@ public class PlanPagoMapper {
         this.cuotaMapper = cuotaMapper;
     }
 
-    public PlanPago aEntidad(PlanPagoRequest request, Venta venta) {
+    public PlanPago aEntidad(Integer cantCuotas, Venta venta) {
         PlanPago planPago = new PlanPago();
-        planPago.setCantCuotas(request.cantCuotas());
+        planPago.setCantCuotas(cantCuotas);
         planPago.setVenta(venta);
         return planPago;
     }
 
-    public Cuota cuotaAEntidad(PlanPagoRequest.CuotaPlanPagoRequest request, PlanPago planPago) {
-        Cuota cuota = new Cuota();
-        cuota.setNumeroCuota(request.numeroCuota());
-        cuota.setMonto(request.monto());
-        cuota.setFechaVencimiento(request.fechaVencimiento());
-        cuota.setEstado(request.estado());
-        cuota.setPlanPago(planPago);
-        return cuota;
-    }
-
     public PlanPagoResponse aRespuesta(PlanPago planPago) {
+        Venta venta = planPago.getVenta();
         return new PlanPagoResponse(
                 planPago.getId(),
+                planPago.esAlContado() ? "CONTADO" : "CUOTAS",
                 planPago.getCantCuotas(),
-                planPago.getVenta() == null ? null : planPago.getVenta().getId(),
+                venta == null ? null : venta.getId(),
+                venta == null ? null : venta.getTotal(),
+                venta == null ? null : venta.getEstado(),
                 planPago.getCuotas().stream().map(cuotaMapper::aRespuesta).toList()
         );
     }

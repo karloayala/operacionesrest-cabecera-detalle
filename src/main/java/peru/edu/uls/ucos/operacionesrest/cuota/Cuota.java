@@ -24,8 +24,10 @@ public class Cuota {
     @Column(name = "fecha_vencimiento", nullable = false)
     private LocalDateTime fechaVencimiento;
 
+    // Estados: PENDIENTE -> PAGADA (ver EstadoCuota)
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String estado;
+    private EstadoCuota estado = EstadoCuota.PENDIENTE;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plan_pago_id", nullable = false)
@@ -63,12 +65,16 @@ public class Cuota {
         this.fechaVencimiento = fechaVencimiento;
     }
 
-    public String getEstado() { return estado; }
-    public void setEstado(String estado) {
-        if (estado == null || estado.isBlank()) {
+    public EstadoCuota getEstado() { return estado; }
+    public void setEstado(EstadoCuota estado) {
+        if (estado == null) {
             throw new IllegalArgumentException("El estado de la cuota es obligatorio.");
         }
         this.estado = estado;
+    }
+
+    public boolean estaPagada() {
+        return estado == EstadoCuota.PAGADA;
     }
 
     public PlanPago getPlanPago() { return planPago; }

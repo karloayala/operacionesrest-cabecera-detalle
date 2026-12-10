@@ -3,15 +3,18 @@ package peru.edu.uls.ucos.operacionesrest.cuota;
 import org.springframework.stereotype.Component;
 import peru.edu.uls.ucos.operacionesrest.planpago.PlanPago;
 
+import java.time.LocalDateTime;
+
 @Component
 public class CuotaMapper {
 
-    public Cuota aEntidad(CuotaRequest request, PlanPago planPago) {
+    // Las cuotas se generan automáticamente al crear el plan de pago y siempre nacen PENDIENTES.
+    public Cuota aEntidad(int numeroCuota, double monto, LocalDateTime fechaVencimiento, PlanPago planPago) {
         Cuota cuota = new Cuota();
-        cuota.setNumeroCuota(request.numeroCuota());
-        cuota.setMonto(request.monto());
-        cuota.setFechaVencimiento(request.fechaVencimiento());
-        cuota.setEstado(request.estado());
+        cuota.setNumeroCuota(numeroCuota);
+        cuota.setMonto(monto);
+        cuota.setFechaVencimiento(fechaVencimiento);
+        cuota.setEstado(EstadoCuota.PENDIENTE);
         cuota.setPlanPago(planPago);
         return cuota;
     }

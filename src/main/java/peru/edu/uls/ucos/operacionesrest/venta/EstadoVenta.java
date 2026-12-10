@@ -1,11 +1,10 @@
 package peru.edu.uls.ucos.operacionesrest.venta;
 
+// Estados posibles de una venta. La venta nace al finalizar la compra, ya con su plan de pago
+// y la primera cuota pagada.
+// EN_PAGO -> compra en cuotas: quedan cuotas pendientes.
+// PAGADA  -> todas las cuotas están pagadas (una compra al contado nace directamente PAGADA).
 public enum EstadoVenta {
-    PENDIENTE,
-    CONFIRMADA,
-    PAGADA,
-    PGOCNTDO,
-    CANCELADA,
-    COMPLETADA,
-    PAGANDO
+    EN_PAGO,
+    PAGADA
 }

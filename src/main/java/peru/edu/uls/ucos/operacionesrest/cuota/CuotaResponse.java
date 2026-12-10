@@ -7,7 +7,7 @@ public record CuotaResponse(
         Integer numeroCuota,
         Double monto,
         LocalDateTime fechaVencimiento,
-        String estado,
+        EstadoCuota estado,
         Long planPagoId,
         Long pagoId
 ) {}
