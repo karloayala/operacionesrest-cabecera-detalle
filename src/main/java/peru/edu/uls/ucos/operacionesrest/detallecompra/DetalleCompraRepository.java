@@ -10,4 +10,6 @@ public interface DetalleCompraRepository extends JpaRepository<DetalleCompra, Lo
 
     // Permite rastrear todas las veces que la empresa ha adquirido un producto en particular
     List<DetalleCompra> findByProductoId(Long productoId);
+
+    boolean existsByProductoId(Long productoId);
 }

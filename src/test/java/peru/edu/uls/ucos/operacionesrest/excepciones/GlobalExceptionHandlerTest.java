@@ -33,4 +33,14 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals("Detalle de pedido no encontrado con ID: 5", response.getBody().get("error"));
     }
+
+    @Test
+    void manejarProductoEnUso_devuelveConflict() {
+        ProductoEnUsoException exception = new ProductoEnUsoException("Imposible borrar sin conflictos");
+
+        ResponseEntity<Map<String, String>> response = handler.manejarProductoEnUso(exception);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("Imposible borrar sin conflictos", response.getBody().get("error"));
+    }
 }

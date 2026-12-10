@@ -9,6 +9,11 @@ import peru.edu.uls.ucos.operacionesrest.proveedor.ProveedorRepository;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoDuplicadoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.RecursoNoEncontradoException;
 import peru.edu.uls.ucos.operacionesrest.excepciones.StockInsuficienteException;
+import peru.edu.uls.ucos.operacionesrest.excepciones.ProductoEnUsoException;
+import peru.edu.uls.ucos.operacionesrest.detallecarrito.DetalleCarritoRepository;
+import peru.edu.uls.ucos.operacionesrest.detallecompra.DetalleCompraRepository;
+import peru.edu.uls.ucos.operacionesrest.detallepedido.DetallePedidoRepository;
+import peru.edu.uls.ucos.operacionesrest.ventadetalle.VentaDetalleRepository;
 
 import java.util.List;
 
@@ -19,15 +24,27 @@ public class ProductoService {
     private final ProductoMapper mapper;
     private final CategoriaRepository categoriaRepository;
     private final ProveedorRepository proveedorRepository;
+    private final DetalleCarritoRepository detalleCarritoRepository;
+    private final DetalleCompraRepository detalleCompraRepository;
+    private final DetallePedidoRepository detallePedidoRepository;
+    private final VentaDetalleRepository ventaDetalleRepository;
 
     public ProductoService(ProductoRepository repository,
                            ProductoMapper mapper,
                            CategoriaRepository categoriaRepository,
-                           ProveedorRepository proveedorRepository) {
+                           ProveedorRepository proveedorRepository,
+                           DetalleCarritoRepository detalleCarritoRepository,
+                           DetalleCompraRepository detalleCompraRepository,
+                           DetallePedidoRepository detallePedidoRepository,
+                           VentaDetalleRepository ventaDetalleRepository) {
         this.repository = repository;
         this.mapper = mapper;
         this.categoriaRepository = categoriaRepository;
         this.proveedorRepository = proveedorRepository;
+        this.detalleCarritoRepository = detalleCarritoRepository;
+        this.detalleCompraRepository = detalleCompraRepository;
+        this.detallePedidoRepository = detallePedidoRepository;
+        this.ventaDetalleRepository = ventaDetalleRepository;
     }
 
     @Transactional
@@ -52,6 +69,50 @@ public class ProductoService {
         return repository.findById(id)
                 .map(mapper::aRespuesta)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Producto no encontrado con el ID: " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductoResponse> listarProductos() {
+        return repository.findAll().stream().map(mapper::aRespuesta).toList();
+    }
+
+    @Transactional
+    public ProductoResponse actualizarProducto(Long id, ProductoRequest request) {
+        Producto producto = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Producto no encontrado con el ID: " + id));
+
+        if (request.nombre() != null
+                && repository.existsByNombreIgnoreCaseAndIdNot(request.nombre(), id)) {
+            throw new RecursoDuplicadoException(
+                    "Ya existe un producto registrado con el nombre: " + request.nombre());
+        }
+
+        Categoria categoria = null;
+        if (request.categoriaId() != null) {
+            categoria = categoriaRepository.findById(request.categoriaId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException(
+                            "Categoría no encontrada con ID: " + request.categoriaId()));
+        }
+
+        mapper.actualizarEntidad(producto, request, categoria);
+        return mapper.aRespuesta(repository.save(producto));
+    }
+
+    @Transactional
+    public void eliminarProducto(Long id) {
+        Producto producto = repository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Producto no encontrado con el ID: " + id));
+
+        if (detalleCarritoRepository.existsByProductoId(id)
+                || detalleCompraRepository.existsByProductoId(id)
+                || detallePedidoRepository.existsByProductoId(id)
+                || ventaDetalleRepository.existsByProductoId(id)) {
+            throw new ProductoEnUsoException("Imposible borrar sin conflictos");
+        }
+
+        repository.delete(producto);
     }
 
     @Transactional

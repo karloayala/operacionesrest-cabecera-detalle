@@ -64,6 +64,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/categorias/**", "/api/productos/**")
                                 .hasRole("EMPLEADO")
                         .requestMatchers(HttpMethod.PUT, "/api/productos/**").hasRole("EMPLEADO")
+                        .requestMatchers(HttpMethod.DELETE, "/api/productos/**").hasRole("EMPLEADO")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) ->

@@ -12,6 +12,14 @@ public class ProductoMapper {
         return producto;
     }
 
+    public void actualizarEntidad(Producto producto, ProductoRequest request, Categoria categoria) {
+        producto.setNombre(request.nombre());
+        producto.setMarca(request.marca());
+        producto.setPrecio(request.precio());
+        producto.setStock(request.stock());
+        producto.setCategoria(categoria);
+    }
+
     public ProductoResponse aRespuesta(Producto producto) {
         Long categoriaId = producto.getCategoria() != null ? producto.getCategoria().getId() : null;
         

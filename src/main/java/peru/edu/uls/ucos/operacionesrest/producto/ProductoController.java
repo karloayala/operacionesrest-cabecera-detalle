@@ -21,9 +21,27 @@ public class ProductoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.registrarProductoNuevo(request));
     }
 
+    @GetMapping
+    public ResponseEntity<List<ProductoResponse>> listarTodos() {
+        return ResponseEntity.ok(service.listarProductos());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ProductoResponse> consultarPorId(@PathVariable Long id) {
         return ResponseEntity.ok(service.consultarProductoPorId(id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ProductoResponse> actualizar(
+            @PathVariable Long id,
+            @RequestBody ProductoRequest request) {
+        return ResponseEntity.ok(service.actualizarProducto(id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        service.eliminarProducto(id);
+        return ResponseEntity.noContent().build();
     }
     
     @GetMapping("/categoria/{categoriaId}")

@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DetalleCarritoRepository extends JpaRepository<DetalleCarrito, Long> {
     List<DetalleCarrito> findByCarritoId(Long carritoId);
+
+    boolean existsByProductoId(Long productoId);
 }
